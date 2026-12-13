@@ -1,0 +1,719 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Medición de puntero y rueda — Razer Basilisk V3</title>
+<style>
+  :root {
+    --bg: #f4f4f1; --panel: #ffffff; --ink: #1c1c1a; --muted: #6b6b66; --line: #dcdcd5;
+    --accent: #1f5fbf; --ok: #1d7a3a; --warn: #b26a00; --bad: #b3261e; --rec: #c2410c;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  header { padding: 14px 20px 10px; border-bottom: 1px solid var(--line); background: var(--panel); }
+  header h1 { font-size: 16px; margin: 0 0 2px; }
+  header p { margin: 0; color: var(--muted); font-size: 12.5px; }
+  nav { display: flex; gap: 2px; padding: 0 20px; background: var(--panel); border-bottom: 1px solid var(--line); }
+  nav button { border: 0; background: none; padding: 10px 14px; font: inherit; cursor: pointer; color: var(--muted); border-bottom: 2px solid transparent; }
+  nav button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--accent); font-weight: 600; }
+  main { padding: 16px 20px 40px; max-width: 1400px; }
+  .tab { display: none; } .tab.active { display: block; }
+  .layout { display: grid; grid-template-columns: 330px 1fr; gap: 16px; align-items: start; }
+  @media (max-width: 980px) { .layout { grid-template-columns: 1fr; } }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 12px 14px; margin-bottom: 14px; }
+  .card h2 { font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin: 0 0 8px; font-weight: 600; }
+  label { display: block; margin: 7px 0 2px; font-size: 12.5px; color: var(--muted); }
+  input[type=text], input[type=number], select { width: 100%; padding: 5px 7px; border: 1px solid var(--line); border-radius: 4px; font: inherit; background: #fff; }
+  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .opts label { display: flex; gap: 6px; align-items: baseline; color: var(--ink); margin: 4px 0; font-size: 13.5px; cursor: pointer; }
+  .opts small { color: var(--muted); }
+  button.btn { font: inherit; padding: 6px 12px; border: 1px solid var(--line); border-radius: 4px; background: #fff; cursor: pointer; }
+  button.btn:hover { border-color: #aaa; }
+  button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  button.danger { color: var(--bad); }
+  .btns { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  #pad { position: relative; height: 300px; border: 2px dashed #b9b9b0; border-radius: 8px; background: #fafaf7; display: flex; align-items: center; justify-content: center; text-align: center; user-select: none; -webkit-user-select: none; touch-action: none; cursor: crosshair; }
+  #pad.armed { border-color: var(--accent); background: #f1f6ff; border-style: solid; }
+  #pad.rec { border-color: var(--rec); background: #fff4ee; border-style: solid; }
+  #padText { padding: 16px; max-width: 560px; }
+  #padState { font-size: 18px; font-weight: 600; }
+  #padLive { font-variant-numeric: tabular-nums; color: var(--muted); margin-top: 6px; min-height: 20px; }
+  #last { margin-top: 10px; padding: 8px 10px; border-radius: 4px; background: #eef2ee; font-variant-numeric: tabular-nums; min-height: 36px; }
+  .flag { display: inline-block; padding: 0 6px; margin-left: 4px; border-radius: 3px; font-size: 11.5px; background: #fdecc8; color: #7a4a00; }
+  .flag.bad { background: #fbd9d6; color: var(--bad); }
+  table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; font-size: 12.5px; }
+  th, td { padding: 4px 8px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; }
+  th { color: var(--muted); font-weight: 600; font-size: 11.5px; position: sticky; top: 0; background: var(--panel); }
+  th:first-child, td:first-child, td.l, th.l { text-align: left; }
+  .scroll { overflow: auto; max-height: 340px; }
+  .note { font-size: 12.5px; color: var(--muted); }
+  .ok { color: var(--ok); } .warnc { color: var(--warn); } .badc { color: var(--bad); }
+  #wheelBox { height: 260px; overflow-y: scroll; border: 1px solid var(--line); border-radius: 6px; background: #fafaf7; }
+  #wheelBox .tall { height: 40000px; background: repeating-linear-gradient(#fafaf7 0 99px, #e4e4dc 99px 100px); }
+  details summary { cursor: pointer; color: var(--muted); font-size: 12.5px; }
+  .banner { padding: 8px 10px; border-radius: 4px; background: #fdecc8; color: #6a4300; font-size: 12.5px; margin-bottom: 10px; }
+  code { background: #eee; padding: 0 4px; border-radius: 3px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Medición de puntero y rueda</h1>
+  <p>SPEC §7.1 · Mantén pulsado el botón izquierdo al inicio de la marca, recorre la distancia marcada y suelta. Todo se calcula en el navegador; nada se envía a ningún sitio.</p>
+</header>
+<nav role="tablist">
+  <button role="tab" aria-selected="true" data-tab="move">Movimiento</button>
+  <button role="tab" aria-selected="false" data-tab="wheel">Rueda</button>
+  <button role="tab" aria-selected="false" data-tab="data">Resumen y exportación</button>
+  <button role="tab" aria-selected="false" data-tab="model">Verificación del modelo</button>
+</nav>
+<main>
+
+<!-- ===================== MOVIMIENTO ===================== -->
+<section id="tab-move" class="tab active">
+<div class="layout">
+  <div>
+    <div class="card">
+      <h2>Sesión</h2>
+      <label for="label">Etiqueta (p. ej. <code>windows-dell</code>, <code>mac-dell</code>)</label>
+      <input id="label" type="text">
+      <div class="row">
+        <div><label for="dpi">DPI del ratón</label><input id="dpi" type="number" value="1600" min="100" step="100"></div>
+        <div><label for="hz">Sondeo (Hz)</label><input id="hz" type="number" value="1000" min="125" step="125"></div>
+      </div>
+      <label for="pxcm">Píxeles físicos por cm de pantalla</label>
+      <input id="pxcm" type="number" value="36.4" step="0.1" min="1">
+      <p class="note" style="margin:6px 0 0">Dell U2417H a 1920 px ≈ 36,4 px/cm (SPEC §2). Solo afecta a las columnas «cm pantalla / cm ratón».</p>
+    </div>
+
+    <div class="card">
+      <h2>Modo de captura</h2>
+      <div class="opts" id="modeOpts">
+        <label><input type="radio" name="mode" value="free" checked> <span><b>Cursor libre</b> <small>— posición real en pantalla; se recorta en los bordes</small></span></label>
+        <label><input type="radio" name="mode" value="lock"> <span><b>Bloqueo, ajustado</b> <small>— movimiento tras la aceleración del SO, sin bordes</small></span></label>
+        <label><input type="radio" name="mode" value="raw"> <span><b>Bloqueo, crudo</b> <small>— <code>unadjustedMovement</code>: cuentas del ratón</small></span></label>
+      </div>
+      <label for="cm">Distancia marcada en la alfombrilla (cm)</label>
+      <input id="cm" type="number" value="1" step="0.5" min="0.2">
+      <div id="modeHint" class="note" style="margin-top:6px"></div>
+    </div>
+
+    <div class="card">
+      <h2>Velocidad objetivo <small style="text-transform:none;letter-spacing:0">(teclas 1 · 2 · 3)</small></h2>
+      <div class="opts" id="condOpts">
+        <label><input type="radio" name="cond" value="lenta" checked> <span><b>Lenta</b> <small>≈ 2 cm/s (1–3)</small></span></label>
+        <label><input type="radio" name="cond" value="media"> <span><b>Media</b> <small>≈ 10–20 cm/s</small></span></label>
+        <label><input type="radio" name="cond" value="rapida"> <span><b>Rápida</b> <small>≈ 50 cm/s (40–60)</small></span></label>
+      </div>
+      <div class="note" id="repCount"></div>
+    </div>
+
+    <div class="card">
+      <h2>Parámetros del modelo (§3)</h2>
+      <div class="row">
+        <div><label for="pScreenDPI">DPI de pantalla</label><input id="pScreenDPI" type="number" value="96"></div>
+        <div><label for="pConst">Constante</label><input id="pConst" type="number" value="120"></div>
+        <div><label for="pSens">Multiplicador vel.</label><input id="pSens" type="number" value="1" step="0.05"></div>
+        <div><label for="pBin">Paquete (ms)</label><input id="pBin" type="number" value="1" step="1" min="1"></div>
+      </div>
+      <label for="pMag">Magnitud (H3)</label>
+      <select id="pMag"><option value="euclid">Euclídea</option><option value="maxmin">max + min/2</option></select>
+      <p class="note" style="margin:6px 0 0">Cambiarlos recalcula las columnas «modelo» al instante, sin repetir gestos (H1–H3).</p>
+    </div>
+  </div>
+
+  <div>
+    <div id="clipBanner" class="banner" style="display:none"></div>
+    <div id="pad" tabindex="0">
+      <div id="padText">
+        <div id="padState">Desarmado</div>
+        <div id="padHelp" class="note">Pulsa <b>Armar</b> (o la tecla <code>A</code>). Después, mantén el botón izquierdo en esta zona, recorre la marca y suelta.</div>
+        <div id="padLive"></div>
+      </div>
+    </div>
+    <div class="btns">
+      <button class="btn primary" id="armBtn">Armar</button>
+      <button class="btn" id="undoBtn">Borrar último (Z)</button>
+      <button class="btn danger" id="clearBtn">Borrar todo</button>
+    </div>
+    <div id="last"></div>
+
+    <div class="card" style="margin-top:14px">
+      <h2>Gestos registrados <span id="gCount"></span></h2>
+      <div class="scroll"><table id="gTable"></table></div>
+    </div>
+  </div>
+</div>
+</section>
+
+<!-- ===================== RUEDA ===================== -->
+<section id="tab-wheel" class="tab">
+  <div class="card">
+    <h2>Prueba de rueda (§6)</h2>
+    <p class="note">Usa el modo <b>por pasos</b> del Basilisk (no giro libre). Da ráfagas de, por ejemplo, 5 pasos seguidos y espera medio segundo entre ráfagas. En Chrome para Windows con 3 líneas se espera <code>deltaY ≈ 100</code> por paso.</p>
+    <div id="wheelBox"><div class="tall"></div></div>
+    <div class="btns"><button class="btn danger" id="wheelClear">Borrar ráfagas</button></div>
+  </div>
+  <div class="card"><h2>Ráfagas</h2><div class="scroll"><table id="wTable"></table></div></div>
+</section>
+
+<!-- ===================== RESUMEN ===================== -->
+<section id="tab-data" class="tab">
+  <div class="card">
+    <h2>Resumen por modo y velocidad</h2>
+    <div class="scroll"><table id="sTable"></table></div>
+    <p class="note">«cm/cm» = centímetros de pantalla por centímetro de ratón. «Modelo» usa la curva de §2 con los parámetros de la pestaña Movimiento. Criterio de aceptación de §7.2: distancia media dentro de ±5 % de Windows en las tres velocidades.</p>
+  </div>
+  <div class="card">
+    <h2>Exportar</h2>
+    <div class="btns">
+      <button class="btn primary" id="expJson">JSON completo</button>
+      <button class="btn" id="expCsv">CSV resumen (un gesto por fila)</button>
+      <button class="btn" id="expSamples">CSV de muestras</button>
+    </div>
+    <p class="note">Los datos se guardan también en este navegador (<code>localStorage</code>) para no perderlos al recargar.</p>
+    <details><summary>Entorno detectado</summary><pre id="envBox" style="font-size:12px;white-space:pre-wrap"></pre></details>
+  </div>
+</section>
+
+<!-- ===================== MODELO ===================== -->
+<section id="tab-model" class="tab">
+  <div class="card">
+    <h2>Curvas decodificadas desde el registro (§2)</h2>
+    <div id="curveCheck"></div>
+  </div>
+  <div class="card">
+    <h2>Tabla de referencia recalculada (§3) con los parámetros actuales</h2>
+    <div class="scroll"><table id="refTable"></table></div>
+    <p class="note">Debe coincidir con la tabla de §3 (1600 DPI, 1000 Hz, 100 %, 36,4 px/cm). Si cambias parámetros en la pestaña Movimiento, esta tabla cambia.</p>
+  </div>
+</section>
+
+</main>
+
+<script>
+'use strict';
+
+/* ======================================================================
+ * NÚCLEO PURO (sin DOM). Se prueba aparte con node: ver tools/measure/README.md
+ * ====================================================================== */
+// BEGIN-CORE
+const SPEC_CURVES = {
+  x: '00 00 00 00 00 00 00 00 15 6E 00 00 00 00 00 00 00 40 01 00 00 00 00 00 29 DC 03 00 00 00 00 00 00 00 28 00 00 00 00 00',
+  y: '00 00 00 00 00 00 00 00 FD 11 01 00 00 00 00 00 00 24 04 00 00 00 00 00 00 FC 12 00 00 00 00 00 00 C0 BB 01 00 00 00 00'
+};
+const BANDS = { lenta: [1, 3], media: [10, 20], rapida: [40, 60] };
+
+function hexToBytes(h) {
+  return h.trim().split(/\s+/).map(function (b) { return parseInt(b, 16); });
+}
+// 5 puntos × 8 bytes; el valor 16.16 little-endian está en los 4 primeros bytes de cada punto.
+function decodeCurve(hex) {
+  const b = hexToBytes(hex), out = [];
+  for (let i = 0; i + 8 <= b.length; i += 8) {
+    const v = (b[i] | (b[i + 1] << 8) | (b[i + 2] << 16) | (b[i + 3] << 24)) >>> 0;
+    out.push(v / 65536);
+  }
+  return out;
+}
+// Interpolación lineal por tramos; por encima del último punto se extrapola con la pendiente del último tramo.
+function interp(xs, ys, x) {
+  if (x <= 0) return 0;
+  const n = xs.length;
+  let i = 1;
+  while (i < n - 1 && x > xs[i]) i++;
+  const x0 = xs[i - 1], x1 = xs[i], y0 = ys[i - 1], y1 = ys[i];
+  return y0 + (x - x0) * (y1 - y0) / (x1 - x0);
+}
+function magnitude(dx, dy, kind) {
+  const ax = Math.abs(dx), ay = Math.abs(dy);
+  if (kind === 'maxmin') return Math.max(ax, ay) + Math.min(ax, ay) / 2;
+  return Math.hypot(dx, dy);
+}
+// m = magnitud de un paquete (cuentas). Devuelve píxeles resultantes y ganancia px/cuenta.
+function modelPx(m, p, curve) {
+  if (!(m > 0)) return { px: 0, gain: 0 };
+  const x = m / 3.5;
+  const y = interp(curve.x, curve.y, x);
+  const px = y * (p.screenDPI / p.constant) * p.sens;
+  return { px: px, gain: px / m };
+}
+// Ganancia esperada a una velocidad de ratón constante (cm/s), según H1 (por paquete).
+function modelAtSpeed(vCmS, p, curve) {
+  const countsPerCm = p.dpi / 2.54;
+  const m = vCmS * countsPerCm / p.hz;
+  const r = modelPx(m, p, curve);
+  return { m: m, gain: r.gain, cmPerCm: r.gain * countsPerCm / p.pxPerCm };
+}
+function median(a) {
+  if (!a.length) return 0;
+  const s = a.slice().sort(function (x, y) { return x - y; });
+  const k = s.length >> 1;
+  return s.length % 2 ? s[k] : (s[k - 1] + s[k]) / 2;
+}
+function mean(a) { return a.length ? a.reduce(function (s, v) { return s + v; }, 0) / a.length : NaN; }
+function sd(a) {
+  if (a.length < 2) return NaN;
+  const m = mean(a);
+  return Math.sqrt(a.reduce(function (s, v) { return s + (v - m) * (v - m); }, 0) / (a.length - 1));
+}
+// Desplazamiento de cada muestra: en modo libre, diferencia de screenX/Y; en los demás, movementX/Y.
+function stepsOf(g) {
+  if (g.mode === 'free') {
+    let px = g.start.sx, py = g.start.sy;
+    return g.samples.map(function (s) {
+      const dx = s.sx - px, dy = s.sy - py;
+      px = s.sx; py = s.sy;
+      return { t: s.t, dx: dx, dy: dy };
+    });
+  }
+  return g.samples.map(function (s) { return { t: s.t, dx: s.mx, dy: s.my }; });
+}
+const PEAK_WINDOW_MS = 30, PROFILE_BIN_MS = 10;
+
+function analyzeGesture(g, p, curve) {
+  const steps = stepsOf(g);
+  const idx = [];
+  steps.forEach(function (s, i) { if (s.dx || s.dy) idx.push(i); });
+  if (idx.length < 2) return { valid: false, reason: 'sin movimiento suficiente' };
+  const a = idx[0], b = idx[idx.length - 1];
+  const use = steps.slice(a, b + 1);
+  const dts = [];
+  for (let i = 1; i < use.length; i++) dts.push(use[i].t - use[i - 1].t);
+  const medDt = median(dts.filter(function (d) { return d > 0; }));
+  const durMs = (use[use.length - 1].t - use[0].t) + (medDt || 0);
+
+  const cum = [];
+  let path = 0, sx = 0, sy = 0;
+  use.forEach(function (s) { path += Math.hypot(s.dx, s.dy); sx += s.dx; sy += s.dy; cum.push(path); });
+  const net = Math.hypot(sx, sy);
+  const meanSpeed = durMs > 0 ? path / (durMs / 1000) : NaN;
+
+  // Velocidad pico en ventana deslizante
+  let peak = 0, i0 = 0;
+  for (let j = 0; j < use.length; j++) {
+    while (use[j].t - use[i0].t > PEAK_WINDOW_MS) i0++;
+    const w = use[j].t - use[i0].t;
+    if (w >= PEAK_WINDOW_MS * 0.5) {
+      const v = (cum[j] - cum[i0]) / (w / 1000);
+      if (v > peak) peak = v;
+    }
+  }
+  // Perfil velocidad-tiempo (bins de 10 ms)
+  const profile = [];
+  const nb = Math.max(1, Math.ceil(durMs / PROFILE_BIN_MS));
+  for (let k = 0; k < nb; k++) profile.push(0);
+  use.forEach(function (s) {
+    const k = Math.min(nb - 1, Math.floor((s.t - use[0].t) / PROFILE_BIN_MS));
+    profile[k] += Math.hypot(s.dx, s.dy);
+  });
+  const profileSpeed = profile.map(function (d) { return d / (PROFILE_BIN_MS / 1000); });
+
+  const dpr = g.dpr || 1;
+  const nominal = g.nominalCm;
+  const mouseSpeedCmS = nominal / (durMs / 1000);
+  const r = {
+    valid: true, samples: use.length, durMs: durMs, pathPx: path, netPx: net,
+    meanSpeedPxS: meanSpeed, peakSpeedPxS: peak, profileSpeedPxS: profileSpeed,
+    mouseSpeedCmS: mouseSpeedCmS, flags: []
+  };
+  const modelRef = modelAtSpeed(mouseSpeedCmS, p, curve);
+  r.modelCmPerCmSpeed = modelRef.cmPerCm;
+
+  if (g.mode === 'raw') {
+    r.counts = path;
+    r.countsPerCm = path / nominal;
+    r.expectedCountsPerCm = p.dpi / 2.54;
+    r.countsDevPct = (r.countsPerCm / r.expectedCountsPerCm - 1) * 100;
+    if (Math.abs(r.countsDevPct) > 10) r.flags.push({ k: 'dpi', t: 'cuentas/cm ' + r.countsDevPct.toFixed(0) + ' % lejos de lo esperado por el DPI' });
+    // Predicción por paquetes: agrupa muestras en intervalos de binMs y aplica la curva a cada uno.
+    const bins = new Map();
+    g.samples.forEach(function (s) {
+      const k = Math.floor(s.t / p.binMs);
+      const o = bins.get(k) || { x: 0, y: 0 };
+      o.x += s.mx; o.y += s.my;
+      bins.set(k, o);
+    });
+    let pred = 0;
+    bins.forEach(function (o) { pred += modelPx(magnitude(o.x, o.y, p.magnitude), p, curve).px; });
+    r.modelPredPx = pred;
+    r.modelCmPerCmPackets = (pred / p.pxPerCm) / nominal;
+  } else {
+    r.pathPhysPx = path * dpr;
+    r.screenCmPerMouseCm = (r.pathPhysPx / p.pxPerCm) / nominal;
+  }
+  // Avisos
+  const band = BANDS[g.condition];
+  if (band && (mouseSpeedCmS < band[0] || mouseSpeedCmS > band[1])) {
+    r.flags.push({ k: 'banda', t: 'velocidad ' + mouseSpeedCmS.toFixed(1) + ' cm/s fuera de ' + band[0] + '–' + band[1] });
+  }
+  if (use.length < 5) r.flags.push({ k: 'pocas', t: 'solo ' + use.length + ' muestras' });
+  if (g.clipped) r.flags.push({ k: 'recorte', t: 'el cursor llegó al borde de la pantalla', bad: true });
+  return r;
+}
+// END-CORE
+
+/* ======================================================================
+ * INTERFAZ
+ * ====================================================================== */
+(function () {
+  if (typeof document === 'undefined') return;
+  const $ = function (id) { return document.getElementById(id); };
+  const STORE = 'lm-measure-v1';
+  const CURVE = { x: decodeCurve(SPEC_CURVES.x), y: decodeCurve(SPEC_CURVES.y) };
+
+  let gestures = [];   // gestos registrados (con muestras)
+  let bursts = [];     // ráfagas de rueda
+  let nextId = 1;
+  let armed = false;
+  let g = null;        // gesto en curso
+  let lastClipMsg = '';
+
+  const MODE_HINT = {
+    free: 'Distancias cortas (≈1 cm): con la ganancia de Windows 1 cm de ratón recorre 10–35 cm de pantalla y el cursor choca con el borde. Empieza cerca del borde izquierdo y mueve hacia la derecha.',
+    lock: 'El cursor queda bloqueado y oculto; no hay bordes, así que sirven 5 cm. Debe coincidir con «Cursor libre» en distancias cortas (comprobación cruzada).',
+    raw: 'Cuentas del ratón sin aceleración del SO. Sirve para comprobar el DPI (cuentas/cm) y para predecir con el modelo por paquetes (H1).'
+  };
+  const MODE_NAME = { free: 'libre', lock: 'bloqueo ajustado', raw: 'bloqueo crudo' };
+  const COND_NAME = { lenta: 'lenta', media: 'media', rapida: 'rápida' };
+
+  function params() {
+    return {
+      dpi: +$('dpi').value || 1600, hz: +$('hz').value || 1000, pxPerCm: +$('pxcm').value || 36.4,
+      screenDPI: +$('pScreenDPI').value || 96, constant: +$('pConst').value || 120,
+      sens: +$('pSens').value || 1, binMs: Math.max(1, +$('pBin').value || 1), magnitude: $('pMag').value
+    };
+  }
+  function val(name) { return document.querySelector('input[name=' + name + ']:checked').value; }
+  function fmt(v, d) { return (v === undefined || v === null || !isFinite(v)) ? '—' : v.toFixed(d === undefined ? 1 : d); }
+
+  /* ---- entorno ---- */
+  function env() {
+    const ua = navigator.userAgent;
+    return {
+      userAgent: ua,
+      platform: (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform,
+      screen: { width: screen.width, height: screen.height, availWidth: screen.availWidth, availHeight: screen.availHeight },
+      devicePixelRatio: window.devicePixelRatio,
+      inner: { width: innerWidth, height: innerHeight },
+      language: navigator.language,
+      pointerLock: 'requestPointerLock' in Element.prototype,
+      pointerRawUpdate: 'onpointerrawupdate' in window,
+      coalescedEvents: typeof PointerEvent !== 'undefined' && 'getCoalescedEvents' in PointerEvent.prototype,
+      protocol: location.protocol,
+      pageVersion: 1
+    };
+  }
+  function guessLabel() {
+    const p = (env().platform || '').toLowerCase();
+    return /win/.test(p) ? 'windows' : /mac/.test(p) ? 'mac' : 'equipo';
+  }
+
+  /* ---- persistencia ---- */
+  function save() {
+    try { localStorage.setItem(STORE, JSON.stringify({ gestures: gestures, bursts: bursts, nextId: nextId, label: $('label').value })); } catch (e) { /* cuota o file:// restringido */ }
+  }
+  function load() {
+    try {
+      const o = JSON.parse(localStorage.getItem(STORE) || 'null');
+      if (o) { gestures = o.gestures || []; bursts = o.bursts || []; nextId = o.nextId || 1; if (o.label) $('label').value = o.label; }
+    } catch (e) { /* ignorar */ }
+  }
+
+  /* ---- pestañas ---- */
+  document.querySelectorAll('nav button').forEach(function (b) {
+    b.addEventListener('click', function () {
+      document.querySelectorAll('nav button').forEach(function (x) { x.setAttribute('aria-selected', x === b); });
+      document.querySelectorAll('.tab').forEach(function (t) { t.classList.toggle('active', t.id === 'tab-' + b.dataset.tab); });
+      if (b.dataset.tab === 'data') renderSummary();
+      if (b.dataset.tab === 'model') renderModel();
+    });
+  });
+
+  /* ---- armado / bloqueo ---- */
+  const pad = $('pad');
+  function isLockMode() { return val('mode') !== 'free'; }
+  function locked() { return document.pointerLockElement === pad; }
+
+  function setPadState() {
+    pad.classList.toggle('armed', armed && !g);
+    pad.classList.toggle('rec', !!g);
+    $('armBtn').textContent = armed ? 'Desarmar' : 'Armar';
+    $('armBtn').classList.toggle('primary', !armed);
+    const m = val('mode');
+    if (g) { $('padState').textContent = 'Grabando…'; $('padHelp').textContent = 'Suelta el botón al llegar al final de la marca.'; }
+    else if (armed) { $('padState').textContent = 'Listo · ' + MODE_NAME[m] + ' · ' + COND_NAME[val('cond')]; $('padHelp').innerHTML = 'Mantén el <b>botón izquierdo</b> al inicio de la marca, recorre ' + $('cm').value + ' cm y suelta.'; }
+    else { $('padState').textContent = 'Desarmado'; $('padHelp').innerHTML = 'Pulsa <b>Armar</b> (o la tecla <code>A</code>). Después, mantén el botón izquierdo en esta zona, recorre la marca y suelta.'; }
+  }
+
+  async function arm() {
+    if (isLockMode()) {
+      const opts = val('mode') === 'raw' ? { unadjustedMovement: true } : undefined;
+      try {
+        const r = pad.requestPointerLock(opts);
+        if (r && typeof r.then === 'function') await r;
+      } catch (e) {
+        $('padLive').textContent = 'No se pudo bloquear el puntero: ' + (e && e.message ? e.message : e);
+        return;
+      }
+      armed = true; // se confirma en pointerlockchange
+    } else {
+      armed = true;
+    }
+    setPadState();
+  }
+  function disarm() {
+    armed = false;
+    if (locked()) document.exitPointerLock();
+    g = null;
+    setPadState();
+  }
+  $('armBtn').addEventListener('click', function () { armed ? disarm() : arm(); });
+  document.addEventListener('pointerlockchange', function () {
+    if (!locked() && isLockMode()) { armed = false; g = null; }
+    setPadState();
+  });
+  document.addEventListener('pointerlockerror', function () {
+    armed = false;
+    $('padLive').textContent = 'El navegador rechazó el bloqueo del puntero (¿modo crudo no soportado?).';
+    setPadState();
+  });
+
+  document.querySelectorAll('input[name=mode]').forEach(function (r) {
+    r.addEventListener('change', function () {
+      const m = val('mode');
+      if (locked()) document.exitPointerLock();
+      armed = false; g = null;
+      $('cm').value = (m === 'free') ? 1 : 5;
+      $('modeHint').textContent = MODE_HINT[m];
+      setPadState(); renderAll();
+    });
+  });
+  document.querySelectorAll('input[name=cond]').forEach(function (r) { r.addEventListener('change', function () { setPadState(); renderRepCount(); }); });
+  ['dpi', 'hz', 'pxcm', 'pScreenDPI', 'pConst', 'pSens', 'pBin', 'pMag', 'cm'].forEach(function (id) {
+    $(id).addEventListener('input', function () { renderAll(); });
+  });
+  $('label').addEventListener('input', save);
+
+  /* ---- captura de gestos ---- */
+  pad.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+  pad.addEventListener('pointerdown', function (e) {
+    if (!armed || g || e.button !== 0) return;
+    if (isLockMode() && !locked()) return;
+    try { pad.setPointerCapture(e.pointerId); } catch (err) { /* sintético o ya capturado */ }
+    g = {
+      id: nextId, label: $('label').value, mode: val('mode'), condition: val('cond'),
+      nominalCm: +$('cm').value || 1, dpr: window.devicePixelRatio || 1,
+      t0: e.timeStamp, start: { sx: e.screenX, sy: e.screenY },
+      samples: [], clipped: false, tStart: new Date().toISOString()
+    };
+    setPadState();
+    liveTick();
+  });
+  pad.addEventListener('pointermove', function (e) {
+    if (!g) return;
+    let list = (typeof e.getCoalescedEvents === 'function') ? e.getCoalescedEvents() : [];
+    if (!list.length) list = [e];
+    for (let i = 0; i < list.length; i++) {
+      const ev = list[i];
+      g.samples.push({ t: ev.timeStamp - g.t0, mx: ev.movementX || 0, my: ev.movementY || 0, sx: ev.screenX, sy: ev.screenY });
+      if (g.mode === 'free') {
+        if (ev.screenX <= 0 || ev.screenY <= 0 || ev.screenX >= screen.width - 1 || ev.screenY >= screen.height - 1) g.clipped = true;
+      }
+    }
+  });
+  function endGesture(e) {
+    if (!g) return;
+    const cur = g; g = null;
+    cur.tEnd = new Date().toISOString();
+    const res = analyzeGesture(cur, params(), CURVE);
+    if (!res.valid) {
+      $('last').innerHTML = '<span class="badc">Gesto descartado: ' + res.reason + '.</span> Mantén pulsado mientras mueves.';
+    } else {
+      gestures.push(cur); nextId++;
+      save();
+    }
+    setPadState(); renderAll(res.valid ? cur : null);
+  }
+  pad.addEventListener('pointerup', function (e) { if (e.button === 0) endGesture(e); });
+  pad.addEventListener('pointercancel', endGesture);
+  pad.addEventListener('lostpointercapture', function () { if (g && !isLockMode()) endGesture(); });
+
+  function liveTick() {
+    if (!g) { $('padLive').textContent = ''; return; }
+    const st = stepsOf(g);
+    let d = 0; st.forEach(function (s) { d += Math.hypot(s.dx, s.dy); });
+    const el = st.length ? st[st.length - 1].t : 0;
+    $('padLive').textContent = fmt(d, 0) + ' px · ' + fmt(el, 0) + ' ms · ' + st.length + ' muestras';
+    requestAnimationFrame(liveTick);
+  }
+
+  /* ---- teclado ---- */
+  document.addEventListener('keydown', function (e) {
+    if (/INPUT|SELECT|TEXTAREA/.test(e.target.tagName) && e.target.type !== 'radio') return;
+    if (e.key === '1' || e.key === '2' || e.key === '3') {
+      const v = ['lenta', 'media', 'rapida'][+e.key - 1];
+      document.querySelector('input[name=cond][value=' + v + ']').checked = true; setPadState(); renderRepCount();
+    } else if (e.key === 'a' || e.key === 'A') { armed ? disarm() : arm(); }
+    else if (e.key === 'z' || e.key === 'Z') { undo(); }
+  });
+  function undo() { gestures.pop(); save(); renderAll(); }
+  $('undoBtn').addEventListener('click', undo);
+  $('clearBtn').addEventListener('click', function () {
+    if (!gestures.length && !bursts.length) return;
+    if (confirm('¿Borrar todos los gestos y ráfagas guardados?')) { gestures = []; bursts = []; nextId = 1; save(); renderAll(); }
+  });
+
+  /* ---- render ---- */
+  function renderRepCount() {
+    const m = val('mode'), c = val('cond');
+    const n = gestures.filter(function (x) { return x.mode === m && x.condition === c; }).length;
+    $('repCount').innerHTML = 'Repeticiones de «' + COND_NAME[c] + '» en modo ' + MODE_NAME[m] + ': <b>' + n + ' / 5</b>';
+  }
+  function flagsHtml(r) {
+    return r.flags.map(function (f) { return '<span class="flag' + (f.bad ? ' bad' : '') + '" title="' + f.t + '">' + f.k + '</span>'; }).join('');
+  }
+  function renderLast(cur) {
+    if (!cur) return;
+    const r = analyzeGesture(cur, params(), CURVE);
+    const main = cur.mode === 'raw'
+      ? fmt(r.countsPerCm, 0) + ' cuentas/cm (esperado ' + fmt(r.expectedCountsPerCm, 0) + ')'
+      : fmt(r.pathPx, 0) + ' px → ' + fmt(r.screenCmPerMouseCm, 1) + ' cm/cm';
+    $('last').innerHTML = '<b>#' + cur.id + '</b> · ' + COND_NAME[cur.condition] + ' · ' + fmt(r.durMs, 0) + ' ms · ratón ' + fmt(r.mouseSpeedCmS, 1) + ' cm/s · ' + main + ' · pico ' + fmt(r.peakSpeedPxS, 0) + ' px/s ' + flagsHtml(r);
+    const clip = gestures.filter(function (x) { return x.clipped; }).length;
+    const b = $('clipBanner');
+    if (cur.clipped) { b.style.display = 'block'; b.textContent = 'El cursor llegó al borde de la pantalla: ese gesto está recortado y no sirve para medir distancia. Usa una distancia menor o el modo de bloqueo.'; }
+    else if (!clip) b.style.display = 'none';
+  }
+  function renderTable() {
+    const p = params();
+    const rows = gestures.map(function (x) {
+      const r = analyzeGesture(x, p, CURVE);
+      const rep = gestures.filter(function (y) { return y.mode === x.mode && y.condition === x.condition && y.id <= x.id; }).length;
+      if (!r.valid) return '';
+      const cmcm = x.mode === 'raw' ? '—' : fmt(r.screenCmPerMouseCm, 1);
+      const cpc = x.mode === 'raw' ? fmt(r.countsPerCm, 0) : '—';
+      const pk = x.mode === 'raw' ? fmt(r.modelCmPerCmPackets, 1) : '—';
+      return '<tr><td>' + x.id + '</td><td class="l">' + MODE_NAME[x.mode] + '</td><td class="l">' + COND_NAME[x.condition] + ' ' + rep + '</td><td>' + x.nominalCm + '</td><td>' + fmt(r.pathPx, 0) + '</td><td>' + fmt(r.durMs, 0) + '</td><td>' + fmt(r.mouseSpeedCmS, 1) + '</td><td>' + fmt(r.meanSpeedPxS, 0) + '</td><td>' + fmt(r.peakSpeedPxS, 0) + '</td><td>' + cmcm + '</td><td>' + cpc + '</td><td>' + fmt(r.modelCmPerCmSpeed, 1) + '</td><td>' + pk + '</td><td class="l">' + flagsHtml(r) + '</td></tr>';
+    }).join('');
+    $('gTable').innerHTML = '<thead><tr><th>#</th><th class="l">Modo</th><th class="l">Gesto</th><th>cm</th><th>px</th><th>ms</th><th>cm/s ratón</th><th>px/s medio</th><th>px/s pico</th><th>cm/cm</th><th>cuentas/cm</th><th>modelo cm/cm (vel.)</th><th>modelo cm/cm (paquetes)</th><th class="l">avisos</th></tr></thead><tbody>' + rows + '</tbody>';
+    $('gCount').textContent = '(' + gestures.length + ')';
+  }
+  function groupKey(x) { return x.label + '|' + x.mode + '|' + x.condition; }
+  function renderSummary() {
+    const p = params();
+    const groups = new Map();
+    gestures.forEach(function (x) {
+      const r = analyzeGesture(x, p, CURVE);
+      if (!r.valid || x.clipped) return;
+      const k = groupKey(x);
+      if (!groups.has(k)) groups.set(k, { label: x.label, mode: x.mode, cond: x.condition, rs: [] });
+      groups.get(k).rs.push(r);
+    });
+    let html = '<thead><tr><th class="l">Etiqueta</th><th class="l">Modo</th><th class="l">Velocidad</th><th>n</th><th>cm/s ratón</th><th>px medio</th><th>± sd %</th><th>px/s pico</th><th>cm/cm</th><th>cuentas/cm</th><th>modelo cm/cm (vel.)</th><th>modelo cm/cm (paq.)</th></tr></thead><tbody>';
+    const order = { lenta: 0, media: 1, rapida: 2 };
+    Array.from(groups.values()).sort(function (a, b) { return a.label.localeCompare(b.label) || a.mode.localeCompare(b.mode) || order[a.cond] - order[b.cond]; }).forEach(function (G) {
+      const px = G.rs.map(function (r) { return r.pathPx; });
+      const cmcm = G.rs.map(function (r) { return r.screenCmPerMouseCm; }).filter(isFinite);
+      const cpc = G.rs.map(function (r) { return r.countsPerCm; }).filter(isFinite);
+      const pk = G.rs.map(function (r) { return r.modelCmPerCmPackets; }).filter(isFinite);
+      html += '<tr><td class="l">' + G.label + '</td><td class="l">' + MODE_NAME[G.mode] + '</td><td class="l">' + COND_NAME[G.cond] + '</td><td>' + G.rs.length + '</td><td>' + fmt(mean(G.rs.map(function (r) { return r.mouseSpeedCmS; })), 1) + '</td><td>' + fmt(mean(px), 0) + '</td><td>' + fmt(sd(px) / mean(px) * 100, 1) + '</td><td>' + fmt(mean(G.rs.map(function (r) { return r.peakSpeedPxS; })), 0) + '</td><td>' + fmt(mean(cmcm), 1) + '</td><td>' + fmt(mean(cpc), 0) + '</td><td>' + fmt(mean(G.rs.map(function (r) { return r.modelCmPerCmSpeed; })), 1) + '</td><td>' + fmt(mean(pk), 1) + '</td></tr>';
+    });
+    html += '</tbody>';
+    $('sTable').innerHTML = groups.size ? html : '<tbody><tr><td class="l note">Aún no hay gestos válidos.</td></tr></tbody>';
+    $('envBox').textContent = JSON.stringify(env(), null, 2);
+  }
+  function renderModel() {
+    const p = params();
+    const dx = CURVE.x.map(function (v) { return v.toFixed(4); }), dy = CURVE.y.map(function (v) { return v.toFixed(4); });
+    const exp = { x: [0, 0.43, 1.25, 3.86, 40], y: [0, 1.0703, 4.1406, 18.9844, 443.75] };
+    let ok = true;
+    for (let i = 0; i < 5; i++) { if (Math.abs(CURVE.x[i] - exp.x[i]) > 0.005 || Math.abs(CURVE.y[i] - exp.y[i]) > 0.005) ok = false; }
+    $('curveCheck').innerHTML = '<table><thead><tr><th>Punto</th><th>X</th><th>Y</th></tr></thead><tbody>' +
+      dx.map(function (v, i) { return '<tr><td>' + i + '</td><td>' + v + '</td><td>' + dy[i] + '</td></tr>'; }).join('') +
+      '</tbody></table><p class="' + (ok ? 'ok' : 'badc') + '">' + (ok ? '✓ La decodificación 16.16 coincide con la tabla de §2.' : '✗ La decodificación NO coincide con §2.') + '</p>';
+    const speeds = [1, 2, 5, 10, 20, 30, 50, 80];
+    $('refTable').innerHTML = '<thead><tr><th>cm/s ratón</th><th>cuentas/paquete</th><th>x</th><th>ganancia px/cuenta</th><th>cm pantalla / cm ratón</th></tr></thead><tbody>' +
+      speeds.map(function (v) {
+        const r = modelAtSpeed(v, p, CURVE);
+        return '<tr><td>' + v + '</td><td>' + fmt(r.m, 2) + '</td><td>' + fmt(r.m / 3.5, 2) + '</td><td>' + fmt(r.gain, 2) + '</td><td>' + fmt(r.cmPerCm, 1) + '</td></tr>';
+      }).join('') + '</tbody>';
+  }
+  function renderAll(lastG) {
+    renderRepCount(); renderTable(); renderLast(lastG || null);
+    if ($('tab-data').classList.contains('active')) renderSummary();
+    if ($('tab-model').classList.contains('active')) renderModel();
+  }
+
+  /* ---- rueda ---- */
+  const wb = $('wheelBox');
+  let cur = null, wTimer = null;
+  function recenter() { wb.scrollTop = (wb.scrollHeight - wb.clientHeight) / 2; }
+  wb.addEventListener('wheel', function (e) {
+    if (!cur) { recenter(); cur = { t0: e.timeStamp, top0: wb.scrollTop, events: [], tStart: new Date().toISOString() }; }
+    cur.events.push({ t: e.timeStamp - cur.t0, dx: e.deltaX, dy: e.deltaY, mode: e.deltaMode });
+    clearTimeout(wTimer);
+    wTimer = setTimeout(function () {
+      const b = cur; cur = null;
+      b.scrolledPx = wb.scrollTop - b.top0;
+      b.id = bursts.length + 1;
+      bursts.push(b); save(); renderWheel();
+    }, 450);
+  }, { passive: true });
+  function renderWheel() {
+    const modes = ['píxeles', 'líneas', 'páginas'];
+    $('wTable').innerHTML = '<thead><tr><th>#</th><th>eventos</th><th class="l">deltaMode</th><th>Σ deltaY</th><th>deltaY medio</th><th>scroll real (px)</th><th>px por evento</th></tr></thead><tbody>' +
+      bursts.map(function (b) {
+        const sum = b.events.reduce(function (s, v) { return s + v.dy; }, 0);
+        const dm = Array.from(new Set(b.events.map(function (v) { return modes[v.mode] || v.mode; }))).join(', ');
+        return '<tr><td>' + b.id + '</td><td>' + b.events.length + '</td><td class="l">' + dm + '</td><td>' + fmt(sum, 0) + '</td><td>' + fmt(sum / b.events.length, 1) + '</td><td>' + fmt(b.scrolledPx, 0) + '</td><td>' + fmt(Math.abs(b.scrolledPx) / b.events.length, 1) + '</td></tr>';
+      }).join('') + '</tbody>';
+  }
+  $('wheelClear').addEventListener('click', function () { bursts = []; save(); renderWheel(); });
+  recenter();
+
+  /* ---- exportación ---- */
+  function download(name, text, mime) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([text], { type: mime }));
+    a.download = name; document.body.appendChild(a); a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+  }
+  function stamp() { return new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19); }
+  function fileBase() { return 'medicion-' + ($('label').value || 'sesion').replace(/[^\w-]+/g, '_') + '-' + stamp(); }
+  $('expJson').addEventListener('click', function () {
+    const p = params();
+    const out = {
+      meta: { exportedAt: new Date().toISOString(), label: $('label').value, env: env(), params: p, curve: CURVE, peakWindowMs: PEAK_WINDOW_MS, profileBinMs: PROFILE_BIN_MS },
+      gestures: gestures.map(function (x) { return Object.assign({}, x, { analysis: analyzeGesture(x, p, CURVE) }); }),
+      wheel: bursts
+    };
+    download(fileBase() + '.json', JSON.stringify(out), 'application/json');
+  });
+  function csvEsc(v) { v = String(v === undefined || v === null ? '' : v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }
+  $('expCsv').addEventListener('click', function () {
+    const p = params();
+    const head = ['id', 'label', 'mode', 'condition', 'nominalCm', 'dpr', 'clipped', 'samples', 'pathPx', 'durMs', 'meanSpeedPxS', 'peakSpeedPxS', 'mouseSpeedCmS', 'screenCmPerMouseCm', 'countsPerCm', 'modelCmPerCmSpeed', 'modelCmPerCmPackets', 'flags'];
+    const rows = gestures.map(function (x) {
+      const r = analyzeGesture(x, p, CURVE);
+      return [x.id, x.label, x.mode, x.condition, x.nominalCm, x.dpr, x.clipped, r.samples, r.pathPx, r.durMs, r.meanSpeedPxS, r.peakSpeedPxS, r.mouseSpeedCmS, r.screenCmPerMouseCm, r.countsPerCm, r.modelCmPerCmSpeed, r.modelCmPerCmPackets, (r.flags || []).map(function (f) { return f.k; }).join('+')];
+    });
+    download(fileBase() + '-resumen.csv', [head].concat(rows).map(function (r) { return r.map(csvEsc).join(','); }).join('\n'), 'text/csv');
+  });
+  $('expSamples').addEventListener('click', function () {
+    const head = ['gestureId', 'label', 'mode', 'condition', 'i', 't_ms', 'movementX', 'movementY', 'screenX', 'screenY'];
+    const rows = [];
+    gestures.forEach(function (x) { x.samples.forEach(function (s, i) { rows.push([x.id, x.label, x.mode, x.condition, i, s.t, s.mx, s.my, s.sx, s.sy]); }); });
+    download(fileBase() + '-muestras.csv', [head].concat(rows).map(function (r) { return r.map(csvEsc).join(','); }).join('\n'), 'text/csv');
+  });
+
+  /* ---- arranque ---- */
+  $('label').value = guessLabel();
+  load();
+  $('modeHint').textContent = MODE_HINT.free;
+  setPadState(); renderAll(); renderWheel();
+  window.__measure = { get gestures() { return gestures; }, analyzeGesture: analyzeGesture, CURVE: CURVE };
+})();
+</script>
+</body>
+</html>
